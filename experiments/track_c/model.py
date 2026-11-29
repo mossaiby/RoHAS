@@ -24,6 +24,9 @@ SIZES = {
     # the 5e17-FLOP point of the scale study (run_scale.py): about 3x the width-depth of s
     "s17": dict(d=576, layers=12, heads=9),    # about 52M parameters: one expert
     "m17": dict(d=1024, layers=16, heads=16),  # about 4x s17: the larger monolithic baseline
+    # the 5e18-FLOP point (scale study, step 2)
+    "s18": dict(d=896, layers=16, heads=14),   # about 162M parameters: one expert
+    "m18": dict(d=1536, layers=22, heads=24),  # about 636M parameters, 3.9x s18
 }
 
 

@@ -40,6 +40,10 @@ POINTS = {
     "17": dict(s="s17", m="m17", T=350e6, G=60e6),
 }
 POINTS["16f"], POINTS["17f"] = POINTS["16"], POINTS["17"]   # on track_c_v2f (600 biographies per person)
+# on track_c_v2g (6,000 biographies per person, 200M tokens of mixed_train, 120M-token ctxv files);
+# micro-batch 4 for m18 (peak 16.6 GB, leaving room on the shared card), the same 8k-token batches
+POINTS["18f"] = dict(s="s18", m="m18", T=1.1e9, G=200e6, micro_s=16, micro_m=4, bios=6000, free_m=18000)
+BIOS = {"16f": 600, "17f": 600}
 BATCH = "8192"
 LR_S, LR_M = "1e-3", "6e-4"
 
@@ -53,12 +57,27 @@ def have(n):
     return os.path.exists(os.path.join(CKPT, f"{n}.pt"))
 
 
+def wait_gpu(mib):
+    """Wait until the shared GPU has `mib` MiB free (checked every 120 s)."""
+    import time
+    while True:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, check=True).stdout
+        if int(out.split()[0]) >= mib:
+            return
+        print(f"waiting for {mib} MiB free on the GPU (now {out.split()[0]})", flush=True)
+        time.sleep(120)
+
+
 def point(pt, steps, frac, f=0.5):
     c = POINTS[pt]
     p = f"sc{pt}"
     meta = json.load(open(os.path.join(DATA, "meta.json")))
     assert meta.get("corpus") == "v2", "run with TRACK_C_DATA=track_c_v2"
     assert pt.endswith("f") == ("facts_bios" in meta), "points 16f and 17f use track_c_v2f, the others track_c_v2"
+    if pt.endswith("f"):
+        bios = c.get("bios", BIOS.get(pt))
+        assert meta["facts_bios"] == bios, f"point {pt} needs {bios} biographies per person (18f: track_c_v2g)"
     V = meta["vocab"]
     fs, fm = M.make(c["s"], V).flops_per_token(), M.make(c["m"], V).flops_per_token()
     d = M.SIZES[c["s"]]["d"]
@@ -67,13 +86,15 @@ def point(pt, steps, frac, f=0.5):
     budget = 4 * fs * T + G * (4 * fs / 3 + 6 * gp)
     share = {"s": G / (budget / fs), "m": G / (budget / fm)}
     assert max(share.values()) < 0.5, f"G is too large a share of the monolithic runs: {share}"
+    assert meta["tokens"]["mixed_train"] >= G, f"mixed_train has {meta['tokens']['mixed_train']:,} tokens, G is {G:,.0f}"
     print(f"point {p}: {c['s']} / {c['m']}, T={T / 1e6:.0f}M, G={G / 1e6:.0f}M, budget {budget:.3e} FLOPs; "
           f"mono_s {budget / fs / 1e6:.0f}M tokens, mono_m {budget / fm / 1e6:.0f}M tokens", flush=True)
 
     def mix(k):
         return ["lang=1", "facts=1", "math=1", "code=1", f"mixed={4 * share[k] / (1 - share[k]):.5f}"]
 
-    common = ["--batch-tokens", BATCH, "--micro", "16", "--compile"]
+    common = ["--batch-tokens", BATCH, "--micro", str(c.get("micro_s", 16)), "--compile"]
+    common_m = ["--batch-tokens", BATCH, "--micro", str(c.get("micro_m", 16)), "--compile"]
     experts = [f"{p}_{t}" for t in TYPES]
     if "seed" in steps and not have(f"{p}_seed"):
         run([os.path.join(HERE, "train.py"), "--name", f"{p}_seed", "--size", c["s"], "--mix", *mix("s")[:4],
@@ -89,8 +110,10 @@ def point(pt, steps, frac, f=0.5):
             run([os.path.join(HERE, "train.py"), "--name", f"{p}_mono_s", "--size", c["s"], "--mix", *mix("s"),
                  "--flops", str(budget), "--lr", LR_S, *common])
         if not have(f"{p}_mono_m"):
+            if "free_m" in c:
+                wait_gpu(c["free_m"])
             run([os.path.join(HERE, "train.py"), "--name", f"{p}_mono_m", "--size", c["m"], "--mix", *mix("m"),
-                 "--flops", str(budget), "--lr", LR_M, *common])
+                 "--flops", str(budget), "--lr", LR_M, *common_m])
     if "gates" in steps:
         for g, extra, ex in [("conf", [], experts), ("atom", ["--atom", "--veto"], experts + ["circuit"])]:
             if not have(f"{p}_gate_{g}"):

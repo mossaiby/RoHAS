@@ -36,6 +36,12 @@ stored in meta.json, and stories() / code_files() read the v2 sources whenever i
 
 copies corpus v2 (hard links) with a larger facts_train, 600 biographies per person instead of
 20, so that the 5e17 budget does not repeat it (docs/roadmap.md, scale study step 1b).
+
+    TRACK_C_DATA=track_c_v2g python experiments/track_c/data.py --grow-facts track_c_v2 --bios 6000 --mixed-train 200e6
+    TRACK_C_DATA=track_c_v2g python experiments/track_c/data_context.py --varied --tokens 120e6
+
+builds the 5e18 corpus (step 2): 6,000 biographies per person, 200M tokens of mixed_train
+(same pools and seed, so it extends the 30M file) and 120M-token context-exposure files.
 """
 import glob
 import gzip
@@ -72,6 +78,15 @@ def _corpus():
 
 
 CORPUS = _corpus()            # data.py --corpus sets it before meta.json exists
+
+
+def save(arr, name):
+    """Write OUT/<name>.bin. Unlinks first: in a directory made by grow_facts the old file may be
+    a hard link into the source corpus, and writing through it would change the source."""
+    path = os.path.join(OUT, f"{name}.bin")
+    if os.path.exists(path):
+        os.remove(path)
+    arr.tofile(path)
 
 
 def hub_files(repo, pattern):
@@ -176,7 +191,7 @@ class Writer:
 
     def close(self):
         arr = np.concatenate(self.parts) if self.parts else np.zeros(0, np.uint16)
-        arr.tofile(os.path.join(OUT, f"{self.name}.bin"))
+        save(arr, self.name)
         print(f"  {self.name}: {len(arr):,} tokens", flush=True)
         return len(arr)
 
@@ -244,15 +259,31 @@ def build_mixed(tok, split, pools, target, seed, own=None, name=None):
             labels += [TYPES.index(k)] * len(t)
         ids.append(eot)
         labels.append(labels[-1])
-    np.array(ids, np.uint16).tofile(os.path.join(OUT, f"{name}.bin"))
-    np.array(labels, np.uint8).tofile(os.path.join(OUT, f"{name}_labels.bin"))
+    save(np.array(ids, np.uint16), name)
+    save(np.array(labels, np.uint8), f"{name}_labels")
     print(f"  {name}: {len(ids):,} tokens", flush=True)
     return len(ids)
 
 
-def grow_facts(src, bios):
+def mixed_pools():
+    """The pools of mixed_train, as main() builds them: the tokenizer's 25M-character lang sample,
+    the old people and all code training files."""
+    lang, n = [], 0
+    for s in stories("train"):
+        lang.append(s)
+        n += len(s)
+        if n > 25e6:
+            break
+    people = json.load(open(os.path.join(OUT, "people.json"), encoding="utf-8"))["old"]
+    return {"lang": lang, "people": people, "code": [t for split, t in code_files() if split == "train"]}
+
+
+def grow_facts(src, bios, mixed_train=None):
     """Copy data/<src>/ into OUT (hard links) and rewrite facts_train with `bios` biographies per
-    person: the same people, attributes and templates, more orderings (scale study, step 1b)."""
+    person: the same people, attributes and templates, more orderings (scale study, step 1b).
+    With mixed_train (tokens), also rebuild mixed_train at that size with main()'s pools and seed,
+    so the first 30M tokens equal the source's (scale study, step 2)."""
+    global CORPUS
     from tokenizers import Tokenizer
     src = os.path.join(ROOT, "data", src)
     assert os.path.abspath(src) != os.path.abspath(OUT), "set TRACK_C_DATA to the new directory"
@@ -266,6 +297,9 @@ def grow_facts(src, bios):
     meta = json.load(open(os.path.join(src, "meta.json")))
     meta["tokens"]["facts_train"] = fill(Writer(tok, "facts_train"), fact_docs(old, bios, seed=3))
     meta["facts_bios"], meta["grown_from"] = bios, os.path.basename(src)
+    if mixed_train:
+        CORPUS = meta.get("corpus", "v1")
+        meta["tokens"]["mixed_train"] = build_mixed(tok, "train", mixed_pools(), int(mixed_train), seed=7)
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2)
 
@@ -280,7 +314,7 @@ def main():
     ap.add_argument("--bios", type=int, default=600, help="biographies per person for --grow-facts")
     a = ap.parse_args()
     if a.grow_facts:
-        return grow_facts(a.grow_facts, a.bios)
+        return grow_facts(a.grow_facts, a.bios, a.mixed_train)
     CORPUS = a.corpus
     target = TARGET_V2 if CORPUS == "v2" else TARGET
     mixed_train = int(a.mixed_train or (30e6 if CORPUS == "v2" else MIXED["train"]))

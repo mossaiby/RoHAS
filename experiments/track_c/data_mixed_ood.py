@@ -35,7 +35,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from experiments.track_c import synth  # noqa: E402
-from experiments.track_c.data import EOT, OUT, TYPES, code_files, stories  # noqa: E402
+from experiments.track_c.data import EOT, OUT, TYPES, code_files, save, stories  # noqa: E402
 
 FORMATS = {
     # held-out evaluation formats (no model trains on them, except "long" for the varied exposure)
@@ -101,8 +101,8 @@ def build(tok, pools, fmts, target, seed, own=None, name=None):
         ids.append(eot)
         labels.append(labels[-1])
     name = name or f"mixed_{fmts[0]}_val"
-    np.array(ids, np.uint16).tofile(os.path.join(OUT, f"{name}.bin"))
-    np.array(labels, np.uint8).tofile(os.path.join(OUT, f"{name}_labels.bin"))
+    save(np.array(ids, np.uint16), name)
+    save(np.array(labels, np.uint8), f"{name}_labels")
     share = {t: round(float(np.mean(np.array(labels) == i)), 3) for i, t in enumerate(TYPES)}
     print(f"  {name}: {len(ids):,} tokens, type share {share}", flush=True)
     return len(ids)
