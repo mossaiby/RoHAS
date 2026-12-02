@@ -293,6 +293,9 @@ def scale_point(res, tag):
              code_expert=sy("code")["loss"]["code"], code_mono_s=sy("mono_s")["loss"]["code"],
              recall_conf=gc["facts_heldout"]["all"], recall_atom=ga["facts_heldout"]["all"],
              recall_mono_s=sy("mono_s")["facts_heldout"]["all"], recall_mono_m=sy("mono_m")["facts_heldout"]["all"],
+             recall_facts=sy("facts")["facts_heldout"]["all"], recall_seed=sy("seed")["facts_heldout"]["all"],
+             recall_mono_s_year=sy("mono_s")["facts_heldout"]["birth_year"],
+             recall_train_conf=gc["facts_train_templates"]["all"],
              number_min=min(cells(ga["arith_number"])), strict_min=min(cells(ga["arith"])),
              strict_mean=sum(cells(ga["arith"])) / len(cells(ga["arith"])),
              facts_expert=sy("facts")["loss"]["facts"], facts_gate=ga["loss"]["facts"],
@@ -330,13 +333,23 @@ def scale_macros(res):
             put(f"{K}MonoS", p[f"{k}_mono_s"])
             put(f"{K}Margin", p[f"{k}_mono_s"] - p[f"{k}_expert"])
         for k, K in (("recall_conf", "RecallConf"), ("recall_atom", "RecallAtom"), ("recall_mono_s", "RecallMonoS"),
-                     ("recall_mono_m", "RecallMonoM"), ("strict_min", "StrictMin"), ("strict_mean", "StrictMean")):
+                     ("recall_mono_m", "RecallMonoM"), ("recall_facts", "RecallFacts"), ("recall_seed", "RecallSeed"),
+                     ("recall_mono_s_year", "RecallMonoSYear"), ("recall_train_conf", "RecallTrainConf"),
+                     ("strict_min", "StrictMin"), ("strict_mean", "StrictMean")):
             put(K, p[k], fmt2)
         put("NumberMinPct", 100 * p["number_min"], lambda z: f"{z:.0f}")
         put("FactsRiseMax", p["facts_rise_max"])
         for k, K in (("facts_expert", "FactsExpert"), ("facts_gate", "FactsGate"), ("facts_mono_s", "FactsMonoS"),
                      ("facts_mono_m", "FactsMonoM"), ("math_gate", "MathGate"), ("math_mono_s", "MathMonoS")):
             put(K, p[k])
+    if out:  # chance level of held-out recall: one over the number of candidate values, averaged over attributes
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("synth", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                                            "..", "experiments", "track_c", "synth.py"))
+        synth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(synth)
+        chance = sum(1 / len(v) for v in synth.ATTRS.values()) / len(synth.ATTRS)
+        out[("track_c", "ScaleRecallChance")] = fmt2(chance)
     return out
 
 
@@ -363,7 +376,7 @@ def btx_macros(res):
                 put(f"{key.capitalize()}GateOver{K}", v - p[f"{key}_gate"])
             for t, key in (("lang", "Prose"), ("code", "Code"), ("facts", "Facts"), ("math", "Math")):
                 put(f"{key}{K}", s["loss"][t])
-            put(f"Recall{K}", s["facts_heldout"]["all"])
+            put(f"Recall{K}", s["facts_heldout"]["all"], fmt2)
             put(f"RecallRatio{K}", p["recall_conf"] / s["facts_heldout"]["all"], lambda z: f"{z:.0f}")
             put(f"Word{K}", s["word"], fmt2)
             put(f"Tokens{K}", tr(run)["tokens"], lambda z: f"{z / 1e6:.1f}M")

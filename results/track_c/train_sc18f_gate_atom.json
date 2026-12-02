@@ -1,0 +1,122 @@
+{
+ "meta": {
+  "git_commit": "d5226e90ea3c4a76744ab757673210c4b8a896e1",
+  "git_dirty": true,
+  "timestamp": "2026-12-02T19:48:21",
+  "python": "3.11.18",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.35",
+  "cpu": "x86_64",
+  "cpu_count": 30,
+  "seed": 0,
+  "numpy": "2.4.6",
+  "torch": "2.6.0+cu124",
+  "gpu": "NVIDIA GeForce RTX 3090",
+  "transformers": "5.22.1",
+  "wall_time_s": 17610.64
+ },
+ "data": {
+  "name": "sc18f_gate_atom",
+  "experts": [
+   "sc18f_lang",
+   "sc18f_facts",
+   "sc18f_math",
+   "sc18f_code",
+   "circuit"
+  ],
+  "mode": "prob",
+  "conf": true,
+  "split": false,
+  "atom": true,
+  "veto": true,
+  "atom_head": "linear",
+  "atom_lr": 0.03,
+  "atom_units": "nats",
+  "circuit_calls": 725475,
+  "gate_params": 1853191,
+  "tokens": 199999488,
+  "flops": 2.84127639431381e+17,
+  "curve": [
+   {
+    "step": 2441,
+    "loss": 1.6129930099352754
+   },
+   {
+    "step": 4882,
+    "loss": 1.6207514226227162
+   },
+   {
+    "step": 7323,
+    "loss": 1.6073611947200852
+   },
+   {
+    "step": 9764,
+    "loss": 1.6051512264021903
+   },
+   {
+    "step": 12205,
+    "loss": 1.6039923477294884
+   },
+   {
+    "step": 14646,
+    "loss": 1.614993365160198
+   },
+   {
+    "step": 17087,
+    "loss": 1.6228294807813883
+   },
+   {
+    "step": 19528,
+    "loss": 1.6196521104972736
+   },
+   {
+    "step": 21969,
+    "loss": 1.6204413216875644
+   },
+   {
+    "step": 24410,
+    "loss": 1.6230565263108958
+   },
+   {
+    "step": 26851,
+    "loss": 1.5975389499965817
+   },
+   {
+    "step": 29292,
+    "loss": 1.6252038755738114
+   },
+   {
+    "step": 31733,
+    "loss": 1.6088505654318574
+   },
+   {
+    "step": 34174,
+    "loss": 1.5931494524869985
+   },
+   {
+    "step": 36615,
+    "loss": 1.6235756934553383
+   },
+   {
+    "step": 39056,
+    "loss": 1.6110578573018532
+   },
+   {
+    "step": 41497,
+    "loss": 1.609890335902484
+   },
+   {
+    "step": 43938,
+    "loss": 1.6051064774973531
+   },
+   {
+    "step": 46379,
+    "loss": 1.617156006164317
+   },
+   {
+    "step": 48820,
+    "loss": 1.6316200056663537
+   }
+  ]
+ },
+ "macros": {}
+}

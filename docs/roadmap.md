@@ -1226,3 +1226,66 @@ turn.
   mono_m 27 h, gates 10 h, btx 9 h, evaluation a few hours; about 5 days in total. The GPU is
   shared with another project: its queue is told before each long run, and the runs wait for
   free memory as run_btx.sh does.
+
+**Results, sc18f (2026-12-03; BTX below when it has finished).** S1, S2, S4 and check F hold;
+S3 fails. The S1 margins shrank again and are now small.
+
+| | sc16f | sc17f | sc18f |
+|---|---|---|---|
+| S1 inline: gate vs mono_s (mono_m) | 2.749 vs 3.010 (3.099) | 2.668 vs 2.794 (2.802) | 2.685 vs 2.709 (2.688) |
+| S1 marked: gate vs mono_s (mono_m) | 2.411 vs 2.581 (2.679) | 2.235 vs 2.352 (2.347) | 2.217 vs 2.251 (2.203) |
+| mixed, blank lines / long: gate vs mono_s | | | 1.948 vs 1.995 / 1.742 vs 1.934 |
+| S2 prose: lang expert vs mono_s | 3.434 vs 3.544 | 3.039 vs 3.212 | 2.822 vs 3.039 |
+| S2 code: code expert vs mono_s | 1.833 vs 1.920 | 1.534 vs 1.658 | 1.366 vs 1.530 |
+| S3 held-out recall: gate_conf / gate_atom vs mono_s (mono_m) | 0.208 / 0.208 vs 0.026 (0.022) | 0.162 / 0.150 vs 0.074 (0.112) | 0.029 / 0.031 vs 0.084 (0.033) |
+| S4 atom gate, `arith_number` | 100% in every cell | 100% in every cell | 100% in every cell |
+| Strict `arith`, atom gate: worst cell / mean | 0.78 / 0.99 | 0.96 / 1.00 | 0.74 / 0.99 |
+| F: facts val loss, minimum → end (seed, facts expert, mono_s) | 0.692 → 0.699, 0.376 → 0.376, 0.615 → 0.615 | 0.428 → 0.431, 0.392 → 0.393, 0.409 → 0.416 | 0.588 → 0.609, 0.387 → 0.389, 0.451 → 0.481 |
+| Facts loss: facts expert / gate_atom / mono_s / mono_m | 0.375 / 0.530 / 0.606 / 0.828 | 0.390 / 0.856 / 0.417 / 0.384 | 0.388 / 0.872 / 0.480 / 0.390 |
+
+- S1: inline −0.126 → −0.024, marked −0.117 → −0.034. mono_m ties the gate on inline (2.688 vs
+  2.685) and beats it on marked (2.203 vs 2.217). The registered rule (claim up to 5e17 only)
+  is for an S1 failure, which this is not; the paper reports the margin as nearly closed at 5e18
+  and limits the claim on unseen formats to the budgets below it. Trained formats keep a clear
+  margin (long 0.192, blank lines 0.047).
+- S2: margins grow again (prose 0.173 → 0.217, code 0.124 → 0.164).
+- S3 fails, 0.029 vs 0.084. Diagnosis from the existing eval files (no new runs):
+  training-template recall is 1.00 for the facts expert and both gates at all three points, but
+  held-out recall falls for every system at sc18f: facts expert 0.354 → 0.086 (birth_year 0.99 →
+  0.07), seed 0.087 → 0.026, mono_m 0.112 → 0.033, gates 0.16 → 0.03. Chance is 0.02 (mean of one
+  over the candidate count per attribute). mono_s keeps 0.084 almost only through birth_year
+  (0.37; the other attributes 0.02–0.03). The facts expert sees each person in about 4,300
+  biographies at sc18f (550M tokens over 772M, 0.71 passes of 6,000 bios) against about 1,400
+  at sc17f (175M over 77M, 2.3 passes of 600), with the same four training templates per
+  attribute. Hypothesis, untested: heavier exposure ties the facts to the training wording.
+  Language forgetting does not explain the change (the facts expert's lang loss ends at 17–18
+  nats at every point). The drop is already in the facts expert; but see B3 below: BTX, merged
+  from the same experts and fine-tuned, recalls 0.188, so the facts are stored and further
+  training on varied text makes them reachable again. A gate over frozen experts cannot.
+- S4 holds; the strict worst cell is 0.74 (sc16f 0.78).
+- F holds: largest rise 0.030 (mono_s).
+- The gate's calibration problem on plain biographies remains (0.872 vs 0.388 for the expert);
+  its math loss is again slightly above mono_s's (0.710 vs 0.694).
+
+**Results, BTX at sc18f (2026-12-03).** Compute-matched BTX (470.3M parameters, 264.8M active,
+20,718 steps of 8,192 tokens, 0.42 passes over the mixed documents). No BTX_10, as decided at
+sc17f. Gate = gate_conf; B4 uses the atom gate with the circuit.
+
+| | mono_s | gate | BTX |
+|---|---|---|---|
+| Mixed, blank / long | 1.995 / 1.934 | 1.948 / 1.742 | 2.073 / 1.958 |
+| B1: inline / marked (held out) | 2.709 / 2.251 | 2.685 / 2.217 | 2.760 / 2.296 |
+| B2: prose / code / facts / math | 3.039 / 1.530 / 0.480 / 0.694 | 2.832 / 1.382 / 0.866 / 0.712 | 3.222 / 1.567 / 0.509 / 0.702 |
+| B3: held-out recall | 0.084 | 0.029 | 0.188 |
+| B4: `arith_number` at ≥ 8 digits | 0% | 100% | 0% |
+| Word problems | 0.99 | 1.00 | 0.92 |
+
+- B1: the gate beats BTX by 0.074 (inline) and 0.079 (marked), against 0.103–0.211 at the
+  smaller budgets. BTX stays behind mono_s on every mixed format, so the margin over BTX shrinks
+  less than the margin over mono_s.
+- B2: the gate wins on prose and code; BTX wins on plain biographies (gate calibration, as at
+  sc17f); math within 0.02 for all systems.
+- B3 reverses: BTX recalls 0.188, the best of all systems at sc18f (gate 0.029, mono_s 0.084,
+  facts expert 0.086). At sc16f and sc17f the gate recalled 9 and 5 times as much as BTX.
+- B4: BTX is exact up to 5 digits; + and − give 0% from 6 digits on, × from 3 digits on. The
+  atom gate with the circuit is 100% in every cell.
