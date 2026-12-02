@@ -1,0 +1,58 @@
+\documentclass[3p,10pt,sort&compress]{elsarticle}
+
+\usepackage[lcgreekalpha]{stix2}
+\usepackage[scaled=0.95,varqu]{zi4}   % Inconsolata for \texttt, e-mail and URLs
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{mathtools}
+\usepackage{lineno}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{epstopdf}
+\usepackage[hidelinks,colorlinks=true,citecolor=blue,linkcolor=red,urlcolor=green,pdfstartview=]{hyperref}
+
+\journal{Neural Networks}
+
+\pdfminorversion=7
+
+\newcommand{\unit}[1]{\,\mathrm{#1}}
+
+\theoremstyle{definition}
+\newtheorem{remark}{Remark}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\newif\ifcomments \commentstrue
+\newcommand{\authorcomment}[3]{\ifcomments\marginpar{\textcolor{#1}{$\blacktriangle$}}\textcolor{#1}{#2: #3}\fi}
+\newcommand{\FM}[1]{\authorcomment{purple}{FM}{#1}}       % Farshid Mossaiby
+
+\begin{document}
+
+\begingroup\let\hrule\relax   % no rules around the (empty) abstract box
+\begin{frontmatter}
+
+\title{Different data, different experts: label-free token-level gating of trained, pretrained and compiled experts from $5\times 10^{16}$ to $5\times 10^{18}$ training FLOPs}
+
+\author[ui]{Farshid Mossaiby\corref{cor}}\ead{mossaiby@eng.ui.ac.ir}
+
+\cortext[cor]{Corresponding author}
+\address[ui]{Department of Civil Engineering, University of Isfahan, 81744-73441 Isfahan, Iran}
+
+\end{frontmatter}
+\endgroup
+
+\section*{Highlights}
+
+\begin{itemize}
+  \item A label-free per-token gate mixes trained, pretrained and hand-compiled experts.
+  \item Experts beat compute-matched dense and BTX models on mixed text in held-out formats.
+  \item Facts are added, and an expert replaced, without retraining the gate.
+  \item A compiled arithmetic expert stays exact at every tested length, also inside text.
+  \item With pretrained experts most of the gain is ensembling, not routing.
+\end{itemize}
+
+\end{document}

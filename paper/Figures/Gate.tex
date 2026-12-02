@@ -1,0 +1,53 @@
+% The gate over frozen experts (Fig. Gate). Build: pdflatex Gate  ->  Gate.pdf
+% Drawn at the printed size (about 16 cm, the elsarticle 3p text width); include without a width.
+\documentclass[tikz,border=2pt]{standalone}
+\usepackage[lcgreekalpha]{stix2}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+
+\tikzset{
+  >={Stealth[length=2mm]},
+  block/.style={draw=black, line width=0.6pt, rounded corners=2pt, align=center,
+                minimum height=8mm, inner sep=3pt},
+  data/.style={block, fill=gray!10, font=\footnotesize, text width=31mm, minimum height=10mm},
+  method/.style={block, fill=red!8, draw=red!70!black, minimum width=36mm, font=\footnotesize},
+  op/.style={block, fill=blue!8, draw=blue!70!black},
+  lab/.style={font=\footnotesize, inner sep=1.5pt},
+  flow/.style={->, line width=0.5pt},
+}
+
+\begin{document}
+\begin{tikzpicture}[font=\small]
+  % context and frozen experts
+  \node[block] (x) at (-0.27,0) {context $x$};
+  \node[data] (e1) at (2.75,1.6) {LM expert $1$};
+  \node[data] (eE) at (2.75,0.1) {LM expert $E$};
+  \foreach \k in {-1,0,1}
+    \fill ($(e1.south)!0.5!(eE.north)+(0,0.11*\k)$) circle (0.55pt);
+  \node[data] (c) at (2.75,-1.6) {compiled expert\\answer or null atom $u$};
+  \foreach \t in {e1,eE,c} \draw[flow] (x.east) -- (\t.west);
+  % gate
+  \node[method] (g) at (7.7,0.85) {$\big[\mathrm{LN}(\mathbf{h}_e,\bar{\mathbf{h}}_e),\ \mathbf{c}_e\big]_{e\le E}$\\
+       MLP, softmax, $\times\,(1-\lambda_{\mathrm{circ}})$};
+  \node[method] (a) at (7.7,-1.6) {$a = \mathbf{w}^\top \mathbf{c}_{\mathrm{circ}} + b$ [nats]\\
+       $\langle \lambda_{\mathrm{circ}}, 1-\lambda_{\mathrm{circ}} \rangle = \mathrm{softmax}\langle a,0 \rangle$};
+  \node[draw, dashed, rounded corners=3pt, fit=(g)(a), inner sep=5pt] (gate) {};
+  \node[lab, anchor=south] at (gate.north) {gate: trained without routing labels};
+  \draw[flow] (e1.east) -- (g.west);
+  \draw[flow] (eE.east) -- (g.west);
+  \node[lab] at ($(e1.east)!0.5!(eE.east)+(0.35,0)$) {$\mathbf{h}_e, \mathbf{c}_e$};
+  \draw[flow] (c.east) -- node[lab, above] {$\mathbf{c}_{\mathrm{circ}}$} (a.west);
+  % mixture, vetoes, output
+  \node[op, minimum height=36mm, minimum width=19mm] (mix) at (11.7,-0.2)
+       {$\displaystyle\sum_{e} \lambda_e\, p_e$\\[2pt] probability\\mixture};
+  \draw[flow] (g.east) -- node[lab, above, pos=0.6] {$\lambda_e$} (mix.west |- g.east);
+  \draw[flow] (a.east) -- node[lab, above, pos=0.6] {$\lambda_{\mathrm{circ}}$} (mix.west |- a.east);
+  \draw[flow] (e1.north) |- node[lab, above, pos=0.75] {next-token distributions $p_1,\dots,p_E$} (11.7,2.75) -- (mix.north);
+  \draw[flow] ($(c.south)+(0.3,0)$) |- node[lab, below, pos=0.75] {$p_{\mathrm{circ}}$} (11.7,-2.85) -- (mix.south);
+  \node[op] (veto) at (14.2,-0.2) {vetoes:\\vetoed tokens\\get $\log p=-30$,\\renormalize};
+  \draw[flow] (mix.east) -- (veto.west);
+  \draw[flow] ($(c.south)-(0.3,0)$) |- node[lab, below, pos=0.85] {vetoed tokens} (14.2,-3.3) -- (veto.south);
+  \node[block] (out) at (14.2,2.0) {$p(y\mid x)$};
+  \draw[flow] (veto.north) -- (out.south);
+\end{tikzpicture}
+\end{document}

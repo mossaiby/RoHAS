@@ -270,7 +270,7 @@ def table_track_c_update(res):
 
 
 # ---- scale study (corpus v2, 600 biographies per person; run_scale.py) -------------------
-SCALE = [("sc16f", "Sixteen"), ("sc17f", "Seventeen")]
+SCALE = [("sc16f", "Sixteen"), ("sc17f", "Seventeen"), ("sc18f", "Eighteen")]
 
 
 def scale_point(res, tag):
@@ -353,6 +353,8 @@ def btx_macros(res):
         gate = res[f"track_c/eval_{tag}"]["data"]["systems"][f"gate:{tag}_gate_conf:prob"]
         p = scale_point(res, tag)
         for run, K in (("btx", "Btx"), ("btx10", "BtxTen")):   # macro names cannot hold digits
+            if f"model:{tag}_{run}" not in e["data"]["systems"]:   # no btx10 at sc18f
+                continue
             s = e["data"]["systems"][f"model:{tag}_{run}"]
             for f, key in (("", "blank"), ("long", "long"), ("inline", "inline"), ("marked", "marked")):
                 d = res[f"track_c/diag_mixed_{f + '_' if f else ''}{tag}_btx"]["data"]["systems"]
@@ -366,12 +368,95 @@ def btx_macros(res):
             put(f"Word{K}", s["word"], fmt2)
             put(f"Tokens{K}", tr(run)["tokens"], lambda z: f"{z / 1e6:.1f}M")
             put(f"Overhead{K}Pct", (experts + tr(run)["flops"]) / tr("mono_s")["flops"] - 1, lambda z: f"{abs(100 * z) if abs(z) < 5e-4 else 100 * z:.1f}")
-            put(f"MixedEpochs{K}", tr(run)["tokens"] * tr(run)["mix"]["mixed"] / MIXED_TRAIN_TOKENS, fmt2)
+            put(f"MixedEpochs{K}", tr(run)["tokens"] * tr(run)["mix"]["mixed"] / MIXED_TRAIN_TOKENS[tag], fmt2)
+            put(f"ArithMinPct{K}", 100 * max(v for op in s["arith_number"].values() for d, v in op.items()
+                                              if int(d) >= 8), lambda z: f"{z:.0f}")
         put("WordGate", gate["word"], fmt2)
     return out
 
 
-MIXED_TRAIN_TOKENS = 30000345   # data/track_c_v2f/mixed_train.bin on the 3090: 60,000,690 bytes of uint16
+# tokens of mixed_train.bin on the 3090 (uint16): track_c_v2f 60,000,690 bytes; track_c_v2g 200,000,038 tokens
+MIXED_TRAIN_TOKENS = {"sc16f": 30000345, "sc17f": 30000345, "sc18f": 200000038}
+
+
+def btx_point(res, tag):
+    """Per-point numbers for the BTX table: mono_s, the confidence gate (atom gate for arithmetic), btx."""
+    e, p = res.get(f"track_c/eval_{tag}_btx"), scale_point(res, tag)
+    if not e or not p or f"model:{tag}_btx" not in e["data"]["systems"]:
+        return None
+    s = e["data"]["systems"][f"model:{tag}_btx"]
+    ev_ = res[f"track_c/eval_{tag}"]["data"]["systems"]
+    gc, ga, ms = ev_[f"gate:{tag}_gate_conf:prob"], ev_[f"gate:{tag}_gate_atom:prob"], ev_[f"model:{tag}_mono_s"]
+    q = {}
+    for f, key in (("", "blank"), ("long", "long"), ("inline", "inline"), ("marked", "marked")):
+        d = res[f"track_c/diag_mixed_{f + '_' if f else ''}{tag}_btx"]["data"]["systems"]
+        q[key] = (p[f"{key}_mono_s"], p[f"{key}_gate"], d[f"{tag}_btx"]["all"])
+    for t, key in (("lang", "prose"), ("code", "code"), ("facts", "facts"), ("math", "math")):
+        q[key] = (ms["loss"][t], gc["loss"][t], s["loss"][t])
+    q["recall"] = (ms["facts_heldout"]["all"], gc["facts_heldout"]["all"], s["facts_heldout"]["all"])
+    long_ = lambda sys_: max(v for op in sys_["arith_number"].values() for d, v in op.items() if int(d) >= 8)  # noqa: E731
+    q["arith"] = (long_(ms), min(v for op in ga["arith_number"].values() for v in op.values()), long_(s))
+    q["word"] = (ms["word"], ga["word"], s["word"])
+    return q
+
+
+def table_track_c_btx(res):
+    pts = [(tag, btx_point(res, tag), scale_point(res, tag)) for tag, _ in SCALE]
+    pts = [x for x in pts if x[1]]
+    if not pts:
+        return "% no BTX results\n"
+    rows = [("Mixed, blank lines", "blank", fmt3), ("Mixed, long", "long", fmt3), ("Mixed, inline", "inline", fmt3),
+            ("Mixed, marked", "marked", fmt3), ("Prose", "prose", fmt3), ("Code", "code", fmt3),
+            ("Biographies", "facts", fmt3), ("Math", "math", fmt3), ("Held-out recall", "recall", fmt2),
+            ("Arithmetic, $\\geq 8$ digits", "arith", lambda z: f"{100 * z:.0f}\\%"),
+            ("Word problems", "word", fmt2)]
+    best = {"recall", "arith", "word"}   # higher is better
+    body = []
+    for lab, key, f in rows:
+        cells = []
+        for _, q, _ in pts:
+            v = q[key]
+            b = max(v) if key in best else min(v)
+            cells += [f"$\\mathbf{{{f(x)}}}$" if x == b else f"${f(x)}$" for x in v]
+        body.append(f"{lab} & " + " & ".join(cells) + " \\\\")
+    head = (" & " + " & ".join(f"\\multicolumn{{3}}{{c}}{{${p['flops']:.0e}".replace("e+", r"\times 10^{") + "}$ FLOPs}"
+                               for _, _, p in pts) + " \\\\\n"
+            + "".join(f"\\cmidrule(lr){{{2 + 3 * i}-{4 + 3 * i}}}" for i in range(len(pts))) + "\n"
+            + " & " + " & ".join("mono\\_s & gate & BTX" for _ in pts))
+    return tabular("l" + "rrr" * len(pts), head, body)
+
+
+def scale_csv(res):
+    """Data of Figures/ScaleMargins.plt: margins (mono_s or BTX minus gate, nats per token) against FLOPs."""
+    lines = ["flops,blank,long,inline,marked,prose,code,btx_blank,btx_long,btx_inline,btx_marked"]
+    for tag, _ in SCALE:
+        p, q = scale_point(res, tag), btx_point(res, tag)
+        if not p:
+            continue
+        m = [p[f"{k}_mono_s"] - p[f"{k}_gate"] for k in ("blank", "long", "inline", "marked")]
+        m += [p["prose_mono_s"] - p["prose_expert"], p["code_mono_s"] - p["code_expert"]]
+        m += [q[k][2] - q[k][1] if q else float("nan") for k in ("blank", "long", "inline", "marked")]
+        lines.append(f"{p['flops']:.4e}," + ",".join("" if x != x else f"{x:.4f}" for x in m))
+    return "\n".join(lines) + "\n"
+
+
+def facts_routing_macros(res):
+    """Why the gate's facts loss is high at sc17f: its weights on plain biographies (diag_facts_routing.py)."""
+    d = res.get("track_c/diag_facts_routing", {}).get("data", {})
+    out = {}
+    for tag, word in SCALE:
+        r = d.get(f"{tag}_gate_conf/facts_val")
+        if not r:
+            continue
+        put = lambda k, v, f=fmt2: out.__setitem__(("track_c", f"Routing{word}{k}"), f(v))  # noqa: E731
+        put("FactsWeight", r["weight"][f"{tag}_facts"])
+        put("TopSharePct", 100 * r["top_facts_share"], lambda z: f"{z:.0f}")
+        put("GateLoss", r["loss_gate"], fmt3)
+        put("ExpertLoss", r["loss_expert"][f"{tag}_facts"], fmt3)
+        put("Gap", r["loss_gate"] - r["loss_expert"][f"{tag}_facts"], fmt3)
+        others = [v for k, v in r["loss_expert"].items() if not k.endswith("_facts")]
+        put("OtherLossMin", min(others), lambda z: f"{z:.1f}")
+    return out
 
 
 def table_track_c_scale(res):
@@ -398,7 +483,8 @@ def table_track_c_scale(res):
 
 C_TABLES = [("track_c_types", table_track_c_types), ("track_c_mixed", table_track_c_mixed),
             ("track_c_arith", table_track_c_arith), ("track_c_update", table_track_c_update),
-            ("track_c_tool", table_track_c_tool), ("track_c_scale", table_track_c_scale)]
+            ("track_c_tool", table_track_c_tool), ("track_c_scale", table_track_c_scale),
+            ("track_c_btx", table_track_c_btx)]
 
 
 def track_c_macros(res):
@@ -843,7 +929,26 @@ def gsm8k_macros(res):
     return out
 
 
+def table_track_b_gsm8k(res):
+    g = res.get("track_b/gsm8k", {}).get("data", {}).get("gen")
+    if not g:
+        return "% no GSM8K results\n"
+    names = [("base15", "Qwen2.5-1.5B (Base)"), ("coder15", "Qwen2.5-Coder-1.5B"), ("math", "Qwen2.5-Math-1.5B"),
+             ("gate", "Gate over the three"), ("gate_circuit", "Gate + circuit"), ("base15_circuit", "Base + circuit"),
+             ("gate_calc", "Gate + calculator"), ("base15_calc", "Base + calculator")]
+    body = []
+    for k, lab in names:
+        if k not in g:
+            continue
+        a = g[k]["annotations"]
+        body.append(f"{lab} & ${100 * g[k]['strict']:.1f}$ & ${a['covered_correct']:,}/{a['covered']:,}$".replace(",", "{,}")
+                    + f" & ${100 * a['uncovered_correct'] / a['uncovered']:.0f}$ \\\\")
+    head = "System & accuracy [\\%] & covered steps right & uncovered steps right [\\%]"
+    return tabular("lrrr", head, body)
+
+
 B_TABLES = [("track_b_step1", table_track_b_step1), ("track_b_step2", table_track_b_step2),
+            ("track_b_gsm8k", table_track_b_gsm8k),
             ("track_b_circuit", table_track_b_circuit), ("track_b_swap", table_track_b_swap),
             ("track_c_ablation", table_track_c_ablation)]
 
@@ -869,6 +974,7 @@ def derived_macros(res):
     out.update(scale_macros(res))
     out.update(btx_macros(res))
     out.update(gsm8k_macros(res))
+    out.update(facts_routing_macros(res))
     return out
 
 
@@ -894,6 +1000,10 @@ def main():
         with open(os.path.join(PAPER, "tables", f"{name}.tex"), "w", encoding="utf-8") as f:
             f.write(HEADER + build(res))
         print(f"wrote paper/tables/{name}.tex")
+    os.makedirs(os.path.join(PAPER, "Figures"), exist_ok=True)
+    with open(os.path.join(PAPER, "Figures", "ScaleMargins.csv"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(scale_csv(res))
+    print("wrote paper/Figures/ScaleMargins.csv")
 
 
 if __name__ == "__main__":
