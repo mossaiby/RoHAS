@@ -298,9 +298,10 @@ def scale_point(res, tag):
              recall_train_conf=gc["facts_train_templates"]["all"],
              number_min=min(cells(ga["arith_number"])), strict_min=min(cells(ga["arith"])),
              strict_mean=sum(cells(ga["arith"])) / len(cells(ga["arith"])),
-             facts_expert=sy("facts")["loss"]["facts"], facts_gate=ga["loss"]["facts"],
+             facts_expert=sy("facts")["loss"]["facts"], facts_gate=gc["loss"]["facts"],
              facts_mono_s=sy("mono_s")["loss"]["facts"], facts_mono_m=sy("mono_m")["loss"]["facts"],
-             math_gate=ga["loss"]["math"], math_mono_s=sy("mono_s")["loss"]["math"])
+             math_gate=gc["loss"]["math"], math_mono_s=sy("mono_s")["loss"]["math"],
+             tokens_m=tr("mono_m")["tokens"], gate_flops_share=tr("gate_conf")["flops"] / tr("mono_s")["flops"])
     rise = {}
     for n in ("seed", "facts", "mono_s"):
         f = [c["facts"] for c in tr(n)["curve"] if "facts" in c]
@@ -321,6 +322,10 @@ def scale_macros(res):
         put("ParamsM", p["params_m"], lambda z: f"{z / 1e6:.1f}M")
         put("TokensS", p["tokens_s"], lambda z: f"{z / 1e9:.2f}B")
         put("GateTokens", p["gate_tokens"], lambda z: f"{z / 1e6:.0f}M")
+        put("TokensPerParamS", p["tokens_s"] / p["params_s"], lambda z: f"{z:.0f}")
+        put("TokensPerParamM", p["tokens_m"] / p["params_m"], lambda z: f"{z:.0f}")
+        put("GateFlopsPct", 100 * p["gate_flops_share"], lambda z: f"{z:.1f}")
+        put("ExpertParamsTotal", 4 * p["params_s"], lambda z: f"{z / 1e6:.0f}M")
         for key in ("blank", "long", "inline", "marked"):
             K = key.capitalize()
             put(f"{K}Gate", p[f"{key}_gate"])
@@ -932,6 +937,11 @@ def gsm8k_macros(res):
             put(K + "Hi", c["hi"], pct)
             put(K + "Won", c["b_only"], str)
             put(K + "Lost", c["a_only"], str)
+            # exact two-sided McNemar test on the discordant items (binomial with p = 1/2)
+            from math import comb
+            nd, k = c["b_only"] + c["a_only"], min(c["b_only"], c["a_only"])
+            pval = min(1.0, 2 * sum(comb(nd, i) for i in range(k + 1)) / 2 ** nd) if nd else 1.0
+            put(K + "McNemarP", pval, lambda z: f"{z:.2f}" if z >= 0.01 else f"{z:.0e}")
     L = r.get("loss", {})
     sets = [(f, K) for f, K in (("prose_val", "Prose"), ("code_val", "Code"), ("notebooks_val", "Notebook")) if f in L]
     for f, K in sets:
